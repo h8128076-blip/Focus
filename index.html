@@ -644,7 +644,19 @@ var PL2={};
 try{PL2=JSON.parse(localStorage.getItem('fr_pomo')||'{}')||{}}catch(e){PL2={}}
 function pLog(t){
  var k=dk(),x=PL2[k]||(PL2[k]={n:0,m:0});
- x.n++;x.m+=PT[t].w;
+ x.n++;
+ try{localStorage.setItem('fr_pomo',JSON.stringify(PL2))}catch(e){}
+ pStat();
+}
+var pcT=0;
+function pCredit(full){
+ if(!PS||PS.ph!=='w'||PS.wait||(PS.paused&&!full))return;
+ var dur=pDur(),el=full?dur:dur-(PS.end-Date.now())/1000;
+ el=Math.min(dur,Math.max(0,el));
+ var d=el-(PS.cr||0);
+ if(d<=0)return;
+ var k=dk(),x=PL2[k]||(PL2[k]={n:0,m:0});
+ x.m+=d/60;PS.cr=el;
  try{localStorage.setItem('fr_pomo',JSON.stringify(PL2))}catch(e){}
  pStat();
 }
@@ -654,14 +666,13 @@ function pStat(){
   z=new Date(d.getFullYear(),d.getMonth(),d.getDate()-i);
   x=PL2[dk(z)]||{n:0,m:0};
   a.push([z,x,i===0]);
-  if(x.n>mx)mx=x.n;
+  if(x.m>mx)mx=x.m;
  }
- H='<div class="gh">Suivi du jour</div>'
-  +'<div class="big">'+t.n+'<small>pomodoro'+(t.n>1?'s':'')+'</small></div>'
-  +'<div class="sub">'+hm2(t.m)+' de travail aujourd’hui</div>'
+ H='<div class="gh">Temps de travail aujourd’hui</div>'
+  +'<div class="big">'+hm2(t.m)+'</div>'
   +'<div class="gh">7 derniers jours</div><div class="bars">';
  a.forEach(function(o){
-  H+='<div class="bc">'+o[1].n+'<i class="'+(o[2]?'ok':'')+'" style="height:'+Math.round(o[1].n/mx*40)+'px"></i>'+o[0].toLocaleDateString('fr-FR',{weekday:'narrow'})+'</div>';
+  H+='<div class="bc">'+(o[1].m>=1?hm2(o[1].m):'–')+'<i class="'+(o[2]?'ok':'')+'" style="height:'+Math.round(o[1].m/mx*40)+'px"></i>'+o[0].toLocaleDateString('fr-FR',{weekday:'narrow'})+'</div>';
  });
  $('pstat').innerHTML=H+'</div>';
 }
@@ -669,7 +680,7 @@ pStat();
 
 function mmss(s){s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function pDur(){var t=PT[PS.t];return (PS.ph==='w'?t.w:PS.ph==='b'?t.b:t.l)*60}
-function pStart(t){PS={t:t,ph:'w',n:0,paused:false,wait:false,left:0};PS.end=Date.now()+pDur()*1000;pTick()}
+function pStart(t){PS={t:t,ph:'w',n:0,paused:false,wait:false,left:0,cr:0};PS.end=Date.now()+pDur()*1000;pTick()}
 var pxT=null,TITLE0=document.title;
 function pxReset(){clearTimeout(pxT);pxT=null;$('px').classList.remove('sure');$('px').textContent='Arrêter'}
 function pTick(){
@@ -679,9 +690,10 @@ function pTick(){
  if(!PS){$('ptag').textContent='Pomodoro';$('pomo').dataset.k='w';document.title=TITLE0;return}
  /* Fin d'une phase : on enregistre, on bascule sur la suivante et le timer s'arrête en attendant */
  if(!PS.paused&&PS.end<=now){
-  if(PS.ph==='w'){PS.n++;pLog(PS.t);PS.ph=PS.n%4===0?'L':'b'}else PS.ph='w';
+  if(PS.ph==='w'){pCredit(true);PS.n++;pLog(PS.t);PS.ph=PS.n%4===0?'L':'b'}else{PS.ph='w';PS.cr=0}
   PS.left=pDur();PS.paused=true;PS.wait=true;beep();
  }
+ if(now-pcT>=5000){pcT=now;pCredit()}
  var t=PT[PS.t],dur=pDur(),left=PS.paused?PS.left:(PS.end-now)/1000,r=Math.min(1,Math.max(0,1-left/dur));
  $('pomo').dataset.k=PS.ph;
  $('ptag').textContent=t.n;
@@ -700,14 +712,19 @@ document.querySelectorAll('.pt').forEach(function(b){b.onclick=function(){pStart
 $('pp').onclick=function(){
  if(!PS)return;
  if(PS.paused){PS.end=Date.now()+PS.left*1000;PS.paused=false;PS.wait=false}
- else{PS.left=(PS.end-Date.now())/1000;PS.paused=true}
+ else{pCredit();PS.left=(PS.end-Date.now())/1000;PS.paused=true}
  pTick();
 };
 $('px').onclick=function(){
  if(!pxT){this.classList.add('sure');this.textContent='Confirmer ?';pxT=setTimeout(pxReset,3000);return}
- pxReset();PS=null;pTick();
+ pxReset();
+ pCredit();
+ PS=null;pTick();
 };
 setInterval(pTick,250);pTick();
+document.addEventListener('visibilitychange',function(){if(document.hidden)pCredit()});
+window.addEventListener('pagehide',function(){pCredit()});
+window.addEventListener('beforeunload',function(){pCredit()});
 var PG=1;
 function goPage(n){
  PG=n;
